@@ -1,6 +1,6 @@
-# p6m7g8-actions/cdk-construct-upgrade
+# p6m7g8-actions/p6-cdk-construct-upgrade
 
-- [p6m7g8-actions/cdk-construct-upgrade](#p6m7g8-actionscdk-construct-upgrade)
+- [p6m7g8-actions/p6-cdk-construct-upgrade](#p6m7g8-actionsp6-cdk-construct-upgrade)
   - [Usage](#usage)
 
 ## Usage
