@@ -19,7 +19,55 @@ runs:
     - name: Upgrade Dependencies
       shell: bash
       run: |
+        set -euo pipefail
+
+        has_dep() {
+          node -e "const p=require('./package.json');process.exit(p.devDependencies?.['$1']||p.dependencies?.['$1']?0:1)"
+        }
+
+        # Repos without jsii are left alone.
+        if ! has_dep jsii; then
+          yarn up '*'
+          exit 0
+        fi
+
+        # `yarn up '*'` moves typescript to the newest major. The native TypeScript 7
+        # build has no lib/_tsc.js, so Yarn's builtin compat patch crashes in the fetch
+        # step, and the jsii 5.x line only supports the TypeScript minor it declares.
+        # Move jsii first, then hold typescript to the line jsii declares. jsii 7 bundles
+        # its own native compiler and declares none, so hold the current minor instead.
+        yarn up jsii
+        ts_line="$(node -p "
+        const declared = require('jsii/package.json').dependencies?.typescript;
+        const current = (require('./package.json').devDependencies?.typescript || require('./package.json').dependencies?.typescript || '').match(/(\d+)\.(\d+)/);
+        declared || (current ? '~' + current[1] + '.' + current[2] : '')
+        ")"
+
+        if [ -z "$ts_line" ]; then
+          yarn up '*'
+          exit 0
+        fi
+
+        echo "Holding typescript to ${ts_line}"
+        node -e "
+        const fs = require('fs');
+        const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+        p.resolutions = { ...(p.resolutions || {}), typescript: process.argv[1] };
+        fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
+        " "$ts_line"
         yarn up '*'
+        node -e "
+        const fs = require('fs');
+        const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+        delete p.resolutions.typescript;
+        if (Object.keys(p.resolutions).length === 0) delete p.resolutions;
+        fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
+        "
+        if has_dep typescript; then
+          yarn up "typescript@${ts_line}"
+        else
+          yarn install
+        fi
     - name: Check for changes
       shell: bash
       run: |
